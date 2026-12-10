@@ -1,0 +1,50 @@
+{
+  "expo": {
+    "name": "Shra Art",
+    "slug": "shra-art-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/shra-art-logo.png",
+    "scheme": "shraart",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/shra-art-logo.png",
+      "backgroundColor": "#FFF9F5",
+      "resizeMode": "contain"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "in.shraart.app"
+    },
+    "android": {
+      "package": "in.shraart.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/shra-art-logo.png",
+        "backgroundColor": "#FCE8EE"
+      },
+      "permissions": [
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.READ_MEDIA_IMAGES"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-notifications",
+        {
+          "color": "#C96B84"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Shra Art to attach your photos onto custom photo frames, explosion boxes, and keepsake gifts."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

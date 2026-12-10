@@ -1,0 +1,93 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --font-cormorant: "Cormorant Garamond", "Playfair Display", Georgia;
+  --font-jakarta: "Plus Jakarta Sans", system-ui;
+  --cream-bg: #fff9f5;
+  --cream-soft: #fdf2eb;
+  --blush-100: #fce8ee;
+  --blush-200: #f8d7e0;
+  --blush-400: #e89ab0;
+  --rose-accent: #c96b84;
+  --berry-deep: #8b3a52;
+  --lavender-100: #f2ecfa;
+  --lavender-200: #e2d4f4;
+  --rose-gold: #b76e79;
+  --rose-gold-light: #e3b2a6;
+  --ink-primary: #2e2226;
+  --ink-secondary: #635057;
+  --ink-muted: #96838a;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--cream-bg);
+  color: var(--ink-primary);
+  font-family: var(--font-jakarta), system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+  font-family: var(--font-cormorant), Georgia, serif;
+}
+
+.pastel-card {
+  background: #ffffff;
+  border: 1px solid rgba(183, 110, 121, 0.16);
+  box-shadow: 0 8px 28px -8px rgba(139, 58, 82, 0.08);
+}
+
+.pastel-glass {
+  background: rgba(255, 249, 245, 0.86);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(183, 110, 121, 0.15);
+}
+
+.btn-berry {
+  background: linear-gradient(135deg, #9b435d 0%, #8b3a52 55%, #722b40 100%);
+  color: #ffffff;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+}
+
+.btn-berry:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px -8px rgba(139, 58, 82, 0.45);
+}
+
+.btn-blush {
+  background: #fce8ee;
+  color: #8b3a52;
+  border: 1px solid rgba(183, 110, 121, 0.28);
+  transition: all 0.2s ease;
+}
+
+.btn-blush:hover {
+  background: #f8d7e0;
+}
+
+.rose-gold-gradient {
+  background: linear-gradient(135deg, #fce8ee 0%, #f2ecfa 52%, #fdf2eb 100%);
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #fff9f5;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #e8c5cf;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #c96b84;
+}

@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+
+# Build & framework caches
+.next/
+out/
+build/
+dist/
+.expo/
+*.tsbuildinfo
+
+# Local runtime databases & runtime customer uploads
+data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+web/public/uploads/customers/*
+!web/public/uploads/customers/.gitkeep
+
+# Environment secrets
+.env
+.env.local
+.env.*.local
+
+# OS & logs
+.DS_Store
+Thumbs.db
+npm-debug.log*
+*.log

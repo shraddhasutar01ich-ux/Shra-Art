@@ -1,0 +1,16 @@
+node_modules/
+.next/
+out/
+build/
+data/
+*.db
+*.db-shm
+*.db-wal
+*.tsbuildinfo
+.env
+.env.local
+.env.*.local
+public/uploads/customers/*
+!public/uploads/customers/.gitkeep
+.DS_Store
+npm-debug.log*
