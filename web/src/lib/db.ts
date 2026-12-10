@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -28,8 +29,20 @@ import type {
   User,
 } from "./types";
 
-const DATA_DIR = path.join(process.cwd(), "data");
-const DB_PATH = path.join(DATA_DIR, "shra-art.db");
+function resolveDataDir(): string {
+  if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
+    return path.join(os.tmpdir(), "shra-art-data");
+  }
+  const localDir = path.join(process.cwd(), "data");
+  try {
+    if (!fs.existsSync(localDir)) {
+      fs.mkdirSync(localDir, { recursive: true });
+    }
+    return localDir;
+  } catch {
+    return path.join(os.tmpdir(), "shra-art-data");
+  }
+}
 
 declare global {
   // eslint-disable-next-line no-var
@@ -62,12 +75,19 @@ export function getDb(): DatabaseSync {
     return globalThis.__shraArtDb;
   }
 
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+  const dataDir = resolveDataDir();
+  if (!fs.existsSync(dataDir)) {
+    fs.mkdirSync(dataDir, { recursive: true });
   }
+  const dbPath = path.join(dataDir, "shra-art.db");
 
-  const db = new DatabaseSync(DB_PATH);
-  db.exec("PRAGMA journal_mode = WAL;");
+  const db = new DatabaseSync(dbPath);
+  try {
+    db.exec("PRAGMA busy_timeout = 10000;");
+    db.exec("PRAGMA journal_mode = WAL;");
+  } catch {
+    // Fallback gracefully on serverless /tmp mounts that disallow WAL
+  }
   db.exec("PRAGMA foreign_keys = ON;");
 
   initializeSchema(db);
@@ -300,29 +320,40 @@ function initializeSchema(db: DatabaseSync) {
 }
 
 function seedDatabaseIfEmpty(db: DatabaseSync) {
-  const catCount = (db.prepare("SELECT COUNT(*) as c FROM categories").get() as { c: number }).c;
-  if (catCount > 0) return;
+  const preCount = (db.prepare("SELECT COUNT(*) as c FROM categories").get() as { c: number }).c;
+  if (preCount > 0) return;
 
-  const insertUser = db.prepare(
-    `INSERT INTO users (name, email, password_hash, phone, role, avatar_url) VALUES (?, ?, ?, ?, ?, ?)`
-  );
-  insertUser.run(
-    "Shraddha Sutar (Owner)",
-    "admin@shraart.in",
-    hashPassword("ShraAdmin@2026"),
-    "+91 8830218613",
-    "admin",
-    ""
-  );
-  const demoCustRes = insertUser.run(
-    "Priya Sharma",
-    "priya@example.com",
-    hashPassword("ShraLove@2026"),
-    "+91 98765 43210",
-    "customer",
-    ""
-  );
-  const customerId = Number(demoCustRes.lastInsertRowid);
+  db.exec("BEGIN IMMEDIATE;");
+  try {
+    const catCount = (db.prepare("SELECT COUNT(*) as c FROM categories").get() as { c: number }).c;
+    if (catCount > 0) {
+      db.exec("COMMIT;");
+      return;
+    }
+
+    const insertUser = db.prepare(
+      `INSERT OR IGNORE INTO users (name, email, password_hash, phone, role, avatar_url) VALUES (?, ?, ?, ?, ?, ?)`
+    );
+    insertUser.run(
+      "Shraddha Sutar (Owner)",
+      "admin@shraart.in",
+      hashPassword("ShraAdmin@2026"),
+      "+91 8830218613",
+      "admin",
+      ""
+    );
+    insertUser.run(
+      "Priya Sharma",
+      "priya@example.com",
+      hashPassword("ShraLove@2026"),
+      "+91 98765 43210",
+      "customer",
+      ""
+    );
+    const custRow = db
+      .prepare("SELECT id FROM users WHERE email = ?")
+      .get("priya@example.com") as { id: number };
+    const customerId = Number(custRow.id);
 
   db.prepare(
     `INSERT INTO addresses (user_id, full_name, phone, line1, line2, city, state, pincode, label, is_default)
@@ -349,19 +380,19 @@ function seedDatabaseIfEmpty(db: DatabaseSync) {
   insertSetting.run("support_email", "hello@shraart.in");
   insertSetting.run("catalog_version_v3", "1");
 
-  // Categories & 62 Subcategories
+  // Categories & Subcategories
   const insertCategory = db.prepare(
-    `INSERT INTO categories (name, slug, description, image_url, icon, sort_order) VALUES (?, ?, ?, ?, ?, ?)`
+    `INSERT OR IGNORE INTO categories (name, slug, description, image_url, icon, sort_order) VALUES (?, ?, ?, ?, ?, ?)`
   );
   const insertSubcategory = db.prepare(
-    `INSERT INTO subcategories (category_id, name, slug, description, sort_order) VALUES (?, ?, ?, ?, ?)`
+    `INSERT OR IGNORE INTO subcategories (category_id, name, slug, description, sort_order) VALUES (?, ?, ?, ?, ?)`
   );
 
   const catSlugToId = new Map<string, number>();
   const subSlugToId = new Map<string, number>();
 
   for (const cat of SEED_CATEGORIES) {
-    const catRes = insertCategory.run(
+    insertCategory.run(
       cat.name,
       cat.slug,
       cat.description,
@@ -369,18 +400,20 @@ function seedDatabaseIfEmpty(db: DatabaseSync) {
       cat.icon,
       cat.sort_order
     );
-    const catId = Number(catRes.lastInsertRowid);
+    const catRow = db.prepare("SELECT id FROM categories WHERE slug = ?").get(cat.slug) as { id: number };
+    const catId = Number(catRow.id);
     catSlugToId.set(cat.slug, catId);
 
     cat.subcategories.forEach((sub, idx) => {
-      const subRes = insertSubcategory.run(catId, sub.name, sub.slug, sub.description, idx + 1);
-      subSlugToId.set(sub.slug, Number(subRes.lastInsertRowid));
+      insertSubcategory.run(catId, sub.name, sub.slug, sub.description, idx + 1);
+      const subRow = db.prepare("SELECT id FROM subcategories WHERE slug = ?").get(sub.slug) as { id: number };
+      subSlugToId.set(sub.slug, Number(subRow.id));
     });
   }
 
   // Products
   const insertProduct = db.prepare(
-    `INSERT INTO products (
+    `INSERT OR IGNORE INTO products (
       name, slug, sku, description, short_description, category_id, subcategory_id,
       price_inr, discount_price_inr, stock, images_json, sizes_json, colors_json, occasions_json,
       is_customizable, allow_photo_upload, custom_prompt_label, is_best_seller, is_new_arrival,
@@ -392,7 +425,7 @@ function seedDatabaseIfEmpty(db: DatabaseSync) {
   for (const p of SEED_PRODUCTS) {
     const catId = catSlugToId.get(p.categorySlug) ?? 1;
     const subId = subSlugToId.get(p.subcategorySlug) ?? 1;
-    const pRes = insertProduct.run(
+    insertProduct.run(
       p.name,
       p.slug,
       p.sku,
@@ -417,12 +450,13 @@ function seedDatabaseIfEmpty(db: DatabaseSync) {
       p.rating_count,
       p.prep_days
     );
-    prodSlugToId.set(p.slug, Number(pRes.lastInsertRowid));
+    const prodRow = db.prepare("SELECT id FROM products WHERE slug = ?").get(p.slug) as { id: number } | undefined;
+    if (prodRow) prodSlugToId.set(p.slug, Number(prodRow.id));
   }
 
   // Coupons
   const insertCoupon = db.prepare(
-    `INSERT INTO coupons (code, description, discount_type, discount_value, min_order_inr, max_discount_inr, is_active, expires_at)
+    `INSERT OR IGNORE INTO coupons (code, description, discount_type, discount_value, min_order_inr, max_discount_inr, is_active, expires_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
   );
   for (const c of SEED_COUPONS) {
@@ -592,25 +626,45 @@ function seedDatabaseIfEmpty(db: DatabaseSync) {
     "2026-12-12"
   );
 
-  db.prepare(
-    `INSERT INTO notifications (user_id, title, body, type) VALUES (?, ?, ?, ?)`
-  ).run(
-    customerId,
-    "Your Shra Art keepsake is being handcrafted!",
-    "Order SHRA-2026-1002 is currently in our studio being lovingly crafted by our artisans.",
-    "order"
-  );
+    db.prepare(
+      `INSERT INTO notifications (user_id, title, body, type) VALUES (?, ?, ?, ?)`
+    ).run(
+      customerId,
+      "Your Shra Art keepsake is being handcrafted!",
+      "Order SHRA-2026-1002 is currently in our studio being lovingly crafted by our artisans.",
+      "order"
+    );
+
+    db.exec("COMMIT;");
+  } catch (err) {
+    try {
+      db.exec("ROLLBACK;");
+    } catch {
+      // ignore rollback errors
+    }
+    throw err;
+  }
 }
 
 function syncInstagramCatalog(db: DatabaseSync) {
-  const ver = db
+  const preVer = db
     .prepare("SELECT value FROM store_settings WHERE key = 'catalog_version_v4' LIMIT 1")
     .get() as { value: string } | undefined;
-  if (ver?.value === "1") return;
+  if (preVer?.value === "1") return;
 
-  db.prepare("INSERT OR REPLACE INTO store_settings (key, value) VALUES ('instagram_handle', '@shra_art_1610')").run();
-  db.prepare("INSERT OR REPLACE INTO store_settings (key, value) VALUES ('support_phone', '+91 8830218613')").run();
-  db.prepare("INSERT OR REPLACE INTO store_settings (key, value) VALUES ('catalog_version_v4', '1')").run();
+  db.exec("BEGIN IMMEDIATE;");
+  try {
+    const ver = db
+      .prepare("SELECT value FROM store_settings WHERE key = 'catalog_version_v4' LIMIT 1")
+      .get() as { value: string } | undefined;
+    if (ver?.value === "1") {
+      db.exec("COMMIT;");
+      return;
+    }
+
+    db.prepare("INSERT OR REPLACE INTO store_settings (key, value) VALUES ('instagram_handle', '@shra_art_1610')").run();
+    db.prepare("INSERT OR REPLACE INTO store_settings (key, value) VALUES ('support_phone', '+91 8830218613')").run();
+    db.prepare("INSERT OR REPLACE INTO store_settings (key, value) VALUES ('catalog_version_v4', '1')").run();
 
   const upsertCat = db.prepare(
     `INSERT INTO categories (name, slug, description, image_url, icon, sort_order)
@@ -712,6 +766,15 @@ function syncInstagramCatalog(db: DatabaseSync) {
   );
   for (const b of SEED_BANNERS) {
     insertBanner.run(b.title, b.subtitle, b.cta_text, b.cta_link, b.image_url, b.badge_text, b.is_active ? 1 : 0, b.sort_order);
+  }
+  db.exec("COMMIT;");
+  } catch (err) {
+    try {
+      db.exec("ROLLBACK;");
+    } catch {
+      // ignore rollback errors
+    }
+    throw err;
   }
 }
 

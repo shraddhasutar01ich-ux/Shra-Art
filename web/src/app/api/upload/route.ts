@@ -32,17 +32,32 @@ export async function POST(req: NextRequest) {
     }
 
     const bytes = Buffer.from(await file.arrayBuffer());
-    const uploadDir = path.join(process.cwd(), "public", "uploads", folder);
-    if (!fs.existsSync(uploadDir)) {
-      fs.mkdirSync(uploadDir, { recursive: true });
+    const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+    const filename = `${Date.now()}-${crypto.randomBytes(4).toString("hex")}.${ext}`;
+
+    if (!isServerless) {
+      try {
+        const uploadDir = path.join(process.cwd(), "public", "uploads", folder);
+        if (!fs.existsSync(uploadDir)) {
+          fs.mkdirSync(uploadDir, { recursive: true });
+        }
+        const fullPath = path.join(uploadDir, filename);
+        fs.writeFileSync(fullPath, bytes);
+
+        return jsonOk({
+          url: `/uploads/${folder}/${filename}`,
+          filename,
+          size: file.size,
+          mimeType: file.type,
+        });
+      } catch {
+        // Fall through to inline data URL on read-only filesystems
+      }
     }
 
-    const filename = `${Date.now()}-${crypto.randomBytes(4).toString("hex")}.${ext}`;
-    const fullPath = path.join(uploadDir, filename);
-    fs.writeFileSync(fullPath, bytes);
-
+    const dataUrl = `data:${file.type};base64,${bytes.toString("base64")}`;
     return jsonOk({
-      url: `/uploads/${folder}/${filename}`,
+      url: dataUrl,
       filename,
       size: file.size,
       mimeType: file.type,

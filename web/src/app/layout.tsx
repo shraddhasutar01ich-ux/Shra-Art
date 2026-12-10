@@ -6,6 +6,7 @@ import { Footer } from "@/components/Footer";
 import { CartDrawer } from "@/components/CartDrawer";
 import { QuickViewModal } from "@/components/QuickViewModal";
 import { getStoreSettings } from "@/lib/db";
+import type { StoreSettings } from "@/lib/types";
 
 export const metadata: Metadata = {
   title: {
@@ -24,12 +25,26 @@ export const metadata: Metadata = {
   },
 };
 
+const FALLBACK_SETTINGS: StoreSettings = {
+  cod_enabled: true,
+  free_shipping_threshold: 1499,
+  shipping_charge_inr: 79,
+  instagram_handle: "@shra_art_1610",
+  support_phone: "+91 8830218613",
+  support_email: "hello@shraart.in",
+};
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const settings = getStoreSettings();
+  let settings = FALLBACK_SETTINGS;
+  try {
+    settings = getStoreSettings();
+  } catch {
+    settings = FALLBACK_SETTINGS;
+  }
 
   return (
     <html lang="en">
